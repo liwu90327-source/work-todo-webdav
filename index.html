@@ -69,10 +69,9 @@ const TASKS_KEY = "local_tasks";
 let config = null;
 let tasks = [];
 
-// 后续替换为你的 Cloudflare Worker 地址
+// 已填好你的代理地址
 const PROXY_URL = "https://dav-proxy.liwu90327.workers.dev";
 
-// DOM
 const toggleConfig = document.getElementById("toggleConfig");
 const configPanel = document.getElementById("configPanel");
 const webdavUser = document.getElementById("webdavUser");
@@ -170,10 +169,8 @@ addBtn.onclick = () => {
 };
 taskInput.addEventListener("keypress", e => e.key === "Enter" && addBtn.onclick());
 
-// 代理请求（通过Worker转发）
 async function proxyRequest(method, path, data = null) {
     if (!config) throw new Error("未配置坚果云");
-    if(!PROXY_URL) throw new Error("代理地址未配置，请先完成Worker部署");
     const url = `${PROXY_URL}?path=${encodeURIComponent(path)}`;
     const auth = btoa(`${config.user}:${config.pass}`);
     const headers = {
@@ -185,7 +182,6 @@ async function proxyRequest(method, path, data = null) {
     return res;
 }
 
-// 推送
 pushBtn.onclick = async () => {
     if (!config) return alert("请先配置坚果云");
     try {
@@ -199,7 +195,6 @@ pushBtn.onclick = async () => {
     }
 };
 
-// 拉取
 pullBtn.onclick = async () => {
     if (!config) return alert("请先配置坚果云");
     try {

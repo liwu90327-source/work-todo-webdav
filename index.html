@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>云端工作安排 - 坚果云WebDAV</title>
+    <style>
+        * {margin:0;padding:0;box-sizing:border-box;font-family:"Microsoft YaHei",sans-serif;}
+        body{background:#f5f7fa;max-width:900px;margin:0 auto;padding:20px;}
+        .header{text-align:center;margin-bottom:20px;color:#2d3748;}
+        .sync-status{font-size:14px;margin-top:8px;font-weight:bold;}
+        .config-panel{background:white;padding:20px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08);margin-bottom:20px;display:none;}
+        .config-row{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+        .config-row input{flex:1;min-width:200px;padding:10px;border:1px solid #e2e8f0;border-radius:6px;outline:none;}
+        .btn{padding:10px 16px;border:none;border-radius:6px;cursor:pointer;background:#4299e1;color:white;}
+        .toggle-btn{background:#9f7aea;margin-bottom:15px;}
+        .input-section{background:white;padding:20px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08);margin-bottom:20px;display:flex;gap:10px;}
+        #taskInput{flex:1;padding:12px 15px;border:1px solid #e2e8f0;border-radius:8px;font-size:16px;outline:none;}
+        #addBtn{padding:12px 20px;background:#48bb78;color:white;border:none;border-radius:8px;cursor:pointer;}
+        .task-list{background:white;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08);overflow:hidden;}
+        .task-item{padding:15px 20px;border-bottom:1px solid #f7fafc;display:flex;justify-content:space-between;align-items:center;}
+        .task-text{font-size:16px;}
+        .task-completed{text-decoration:line-through;color:#718096;}
+        .task-buttons{display:flex;gap:8px;}
+        .complete-btn,.delete-btn{padding:6px 10px;border:none;border-radius:6px;cursor:pointer;color:white;}
+        .complete-btn{background:#48bb78;}
+        .delete-btn{background:#f56565;}
+        .empty-tip{text-align:center;padding:40px 20px;color:#718096;}
+        .sync-controls{display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;}
+        .sync-btn{padding:10px 16px;background:#38a169;color:white;border:none;border-radius:8px;cursor:pointer;}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📅 云端工作安排</h1>
+        <p class="sync-status" id="syncStatus">🔴 未配置坚果云</p>
+    </div>
+
+    <button class="btn toggle-btn" id="toggleConfig">显示/隐藏 WebDAV 配置</button>
+
+    <div class="config-panel" id="configPanel">
+        <div class="config-row">
+            <input type="text" id="webdavUser" placeholder="坚果云账号（邮箱）">
+            <input type="password" id="webdavPass" placeholder="坚果云应用密码">
+        </div>
+        <div class="config-row">
+            <input type="text" id="savePath" placeholder="保存路径" value="/apps/工作安排">
+            <button class="btn" id="saveConfig">保存配置</button>
+        </div>
+    </div>
+
+    <div class="sync-controls">
+        <button class="sync-btn" id="pullBtn">⬇️ 拉取任务</button>
+        <button class="sync-btn" id="pushBtn">⬆️ 推送任务</button>
+    </div>
+
+    <div class="input-section">
+        <input type="text" id="taskInput" placeholder="输入工作安排...">
+        <button id="addBtn">添加</button>
+    </div>
+
+    <div class="task-list" id="taskList">
+        <div class="empty-tip">暂无任务</div>
+    </div>
+
+<script>
+const CONFIG_KEY = "jianguoyun_webdav_config";
+const TASKS_KEY = "local_tasks";
+let config = null;
+let tasks = [];
+
+// 后续替换为你的 Cloudflare Worker 地址
+const PROXY_URL = "";
+
+// DOM
+const toggleConfig = document.getElementById("toggleConfig");
+const configPanel = document.getElementById("configPanel");
+const webdavUser = document.getElementById("webdavUser");
+const webdavPass = document.getElementById("webdavPass");
+const savePath = document.getElementById("savePath");
+const saveConfig = document.getElementById("saveConfig");
+const syncStatus = document.getElementById("syncStatus");
+const taskInput = document.getElementById("taskInput");
+const addBtn = document.getElementById("addBtn");
+const taskList = document.getElementById("taskList");
+const pullBtn = document.getElementById("pullBtn");
+const pushBtn = document.getElementById("pushBtn");
+
+window.onload = () => {
+    loadConfig();
+    loadLocalTasks();
+    renderTasks();
+};
+
+toggleConfig.onclick = () => {
+    configPanel.style.display = configPanel.style.display === "block" ? "none" : "block";
+};
+
+saveConfig.onclick = () => {
+    config = {
+        user: webdavUser.value.trim(),
+        pass: webdavPass.value.trim(),
+        path: savePath.value.trim()
+    };
+    if (!config.user || !config.pass) return alert("请填写账号和应用密码");
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+    syncStatus.textContent = "🟢 已配置坚果云";
+    syncStatus.style.color = "#2f855a";
+    alert("配置已保存");
+};
+
+function loadConfig() {
+    const data = localStorage.getItem(CONFIG_KEY);
+    if (data) {
+        config = JSON.parse(data);
+        webdavUser.value = config.user;
+        webdavPass.value = config.pass;
+        savePath.value = config.path;
+        syncStatus.textContent = "🟢 已配置坚果云";
+        syncStatus.style.color = "#2f855a";
+    }
+}
+
+function loadLocalTasks() {
+    const data = localStorage.getItem(TASKS_KEY);
+    tasks = data ? JSON.parse(data) : [];
+}
+
+function saveLocalTasks() {
+    localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
+}
+
+function renderTasks() {
+    taskList.innerHTML = "";
+    if (tasks.length === 0) {
+        taskList.innerHTML = '<div class="empty-tip">暂无任务</div>';
+        return;
+    }
+    tasks.forEach((task, index) => {
+        const item = document.createElement("div");
+        item.className = "task-item";
+        item.innerHTML = `
+            <div class="task-text ${task.completed ? 'task-completed' : ''}">${task.text}</div>
+            <div class="task-buttons">
+                <button class="complete-btn">${task.completed ? '已完成' : '完成'}</button>
+                <button class="delete-btn">删除</button>
+            </div>
+        `;
+        item.querySelector(".complete-btn").onclick = () => {
+            tasks[index].completed = !tasks[index].completed;
+            saveLocalTasks();
+            renderTasks();
+        };
+        item.querySelector(".delete-btn").onclick = () => {
+            tasks.splice(index, 1);
+            saveLocalTasks();
+            renderTasks();
+        };
+        taskList.appendChild(item);
+    });
+}
+
+addBtn.onclick = () => {
+    const text = taskInput.value.trim();
+    if (!text) return;
+    tasks.unshift({ text, completed: false, time: new Date().toLocaleString() });
+    taskInput.value = "";
+    saveLocalTasks();
+    renderTasks();
+};
+taskInput.addEventListener("keypress", e => e.key === "Enter" && addBtn.onclick());
+
+// 代理请求（通过Worker转发）
+async function proxyRequest(method, path, data = null) {
+    if (!config) throw new Error("未配置坚果云");
+    if(!PROXY_URL) throw new Error("代理地址未配置，请先完成Worker部署");
+    const url = `${PROXY_URL}?path=${encodeURIComponent(path)}`;
+    const auth = btoa(`${config.user}:${config.pass}`);
+    const headers = {
+        "Authorization": `Basic ${auth}`,
+        "Content-Type": "application/json"
+    };
+    const res = await fetch(url, { method, headers, body: data });
+    if (!res.ok) throw new Error(await res.text());
+    return res;
+}
+
+// 推送
+pushBtn.onclick = async () => {
+    if (!config) return alert("请先配置坚果云");
+    try {
+        syncStatus.textContent = "🔄 推送中...";
+        const filePath = `${config.path}/tasks.json`;
+        await proxyRequest("PUT", filePath, JSON.stringify(tasks, null, 2));
+        syncStatus.textContent = "✅ 已推送到坚果云";
+        syncStatus.style.color = "#22c55e";
+    } catch (e) {
+        syncStatus.textContent = "🔴 推送失败：" + e.message;
+    }
+};
+
+// 拉取
+pullBtn.onclick = async () => {
+    if (!config) return alert("请先配置坚果云");
+    try {
+        syncStatus.textContent = "🔄 拉取中...";
+        const filePath = `${config.path}/tasks.json`;
+        const res = await proxyRequest("GET", filePath);
+        tasks = await res.json();
+        saveLocalTasks();
+        renderTasks();
+        syncStatus.textContent = "✅ 已从坚果云拉取";
+        syncStatus.style.color = "#22c55e";
+    } catch (e) {
+        syncStatus.textContent = "🔴 拉取失败：" + e.message;
+    }
+};
+</script>
+</body>
+</html>
